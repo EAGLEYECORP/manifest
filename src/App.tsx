@@ -11,9 +11,13 @@ import Identity from './screens/Identity'
 import Goals from './screens/Goals'
 import GoalDetail from './screens/GoalDetail'
 import Review from './screens/Review'
+import Coach from './screens/Coach'
+import Settings from './screens/Settings'
+import Support from './screens/Support'
 
 const NAV = [
   { to: 'home', label: 'Today', icon: '◎' },
+  { to: 'coach', label: 'Coach', icon: '“' },
   { to: 'feedback', label: 'Feedback', icon: '∿' },
   { to: 'identity', label: 'Self-image', icon: '◇' },
   { to: 'goals', label: 'Goals', icon: '≡' },
@@ -60,6 +64,15 @@ export default function App() {
     case 'review':
       screen = needGoal((g) => <Review goal={g} />)
       break
+    case 'coach':
+      screen = needGoal((g) => <Coach key={g.id} goal={g} />)
+      break
+    case 'settings':
+      screen = <Settings />
+      break
+    case 'support':
+      screen = <Support goal={goal} />
+      break
     case 'about':
       screen = <About />
       break
@@ -68,7 +81,7 @@ export default function App() {
   }
 
   const showNav = !FOCUS.has(path) && params.get('examine') !== '1' && goals.length > 0
-  const active = path === 'goal' ? 'goals' : path
+  const active = path === 'goal' || path === 'settings' ? 'goals' : path
 
   return (
     <div className="app">
@@ -145,6 +158,22 @@ function About() {
         Manifest watches the loop itself: missed check-ins, actions that are not executing, flat readings with no logged obstacles, jumps
         without evidence, recurring problems without a plan, repeated resistance, low energy at high intensity, and approaching the target
         without a next horizon. It reports these plainly, with one recommended move.
+      </p>
+      <h3>The coach</h3>
+      <p>
+        Optional, and powered by Claude. It reads the same data you see — target, readings, actions, entries, identity statements — and
+        names the one pattern that matters, with one question and one small action. It is instructed to be plain and honest, never
+        motivational. Your data is sent only when you ask it something.
+      </p>
+      <h3>Sizing and calibration</h3>
+      <p>
+        Each daily action carries a confidence rating. Below 7/10, or after repeated misses, the sizing guard asks you to shrink it. Readings
+        far from milestone completion are flagged, so the gap stays honest.
+      </p>
+      <h3>Strain is not tension</h3>
+      <p>
+        If entries show sustained low energy and heavy emotion, Manifest recommends lowering the load. If anything suggests crisis, it sets
+        the goal aside and points to real support. It is not a therapist.
       </p>
       <h3>What it will not do</h3>
       <p>No badges, no confetti, no points. Consistency is measured because it matters; it is not gamified.</p>

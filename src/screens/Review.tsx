@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { type Goal, addReview, alignmentsFor, entriesFor, now, uid, useStore } from '../lib/store'
 import { go } from '../lib/router'
 import { Btn, Card, Field, Header, Sparkline } from '../lib/ui'
+import { shareSummary, weeklySummary } from '../lib/summary'
+import { getState, getSettings } from '../lib/store'
 
 export default function Review({ goal }: { goal: Goal }) {
   const s = useStore((x) => x)
@@ -80,10 +82,16 @@ export default function Review({ goal }: { goal: Goal }) {
             proximityStart: start,
             proximityEnd: end,
           })
+          if (getSettings().partnerContact && confirm(`Send this week's summary to ${getSettings().partnerName || 'your partner'}?`)) {
+            void shareSummary(weeklySummary(getState(), goal))
+          }
           go('home')
         }}
       >
         Save calibration
+      </Btn>
+      <Btn full kind="ghost" to="coach">
+        Ask the coach for a synthesis
       </Btn>
     </div>
   )

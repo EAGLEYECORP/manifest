@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { type EntryKind, type Goal, addEntry, now, toggleMilestone, uid } from '../lib/store'
-import { REFRAMES } from '../lib/coach'
+import { REFRAMES, scanCrisis } from '../lib/coach'
 import { go } from '../lib/router'
 import { Btn, Chips, Field, Header, Slider } from '../lib/ui'
 
@@ -46,6 +46,7 @@ export default function Log({ goal, initialKind }: { goal: Goal; initialKind?: E
       correction: correction.trim() || undefined,
     })
     if (reached && milestoneId) toggleMilestone(goal.id, milestoneId)
+    if (scanCrisis(text + ' ' + signal)) return go('support')
     go(kind === 'resistance' ? 'identity?examine=1&from=log' : 'feedback')
   }
 

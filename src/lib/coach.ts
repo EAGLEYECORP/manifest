@@ -221,6 +221,24 @@ export function observe(s: State, goal: Goal): Observation[] {
     })
   }
 
+  /* 8b. Calibration against milestones ------------------------------- */
+  if (goal.milestones.length >= 2 && al.length >= 3) {
+    const msPct = Math.round((goal.milestones.filter((m) => m.done).length / goal.milestones.length) * 100)
+    const diff = prox - msPct
+    if (Math.abs(diff) >= 35) {
+      out.push({
+        id: 'ms-calibration',
+        severity: 'notice',
+        title: diff > 0 ? 'Reading is ahead of the evidence' : 'Reading is behind the evidence',
+        body:
+          diff > 0
+            ? `Proximity is ${prox}, but only ${msPct}% of milestones are complete. Either the milestones no longer reflect the real path, or the reading is optimistic. Recalibrate one of them.`
+            : `You have completed ${msPct}% of milestones but read proximity at ${prox}. You may be discounting real progress — or the milestones are too easy. Check which.`,
+        action: { label: 'Review milestones', to: 'goal?tab=milestones' },
+      })
+    }
+  }
+
   /* 9. Weekly review due -------------------------------------------- */
   const lastReview = s.reviews
     .filter((r) => r.goalId === goal.id)
@@ -236,8 +254,20 @@ export function observe(s: State, goal: Goal): Observation[] {
     })
   }
 
+  /* 0. Wellbeing overrides everything ---------------------------------- */
+  const wb = assessWellbeing(en)
+  if (wb.level !== 'ok') {
+    out.unshift({
+      id: 'wellbeing',
+      severity: 'warn',
+      title: wb.level === 'crisis' ? 'Please pause — this matters more than the goal' : 'Strain, not tension',
+      body: wb.reason,
+      action: { label: wb.level === 'crisis' ? 'Get support now' : 'Lower the load', to: 'support' },
+    })
+  }
+
   const rank = { warn: 0, notice: 1, info: 2 }
-  return out.sort((a, b) => rank[a.severity] - rank[b.severity])
+  return out.sort((a, b) => (a.id === 'wellbeing' ? -1 : b.id === 'wellbeing' ? 1 : rank[a.severity] - rank[b.severity]))
 }
 
 /** Suggest a corrective action from the next open milestone. */
@@ -264,4 +294,62 @@ export function emotionSummary(entries: Entry[]): { label: string; count: number
   const m = new Map<string, number>()
   for (const e of entries) if (e.emotion) m.set(e.emotion, (m.get(e.emotion) ?? 0) + 1)
   return [...m.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count)
+}
+
+/* ------------------------------------------------------------------ */
+/* Wellbeing safety valve                                              */
+/* ------------------------------------------------------------------ */
+
+const CRISIS = [
+  /\bkill(ing)? myself\b/, /\bsuicid/, /\bend (it all|my life)\b/, /\bwant(ed)? to die\b/, /\bbetter off dead\b/,
+  /\bself[- ]?harm/, /\bhurt(ing)? myself\b/, /\bno reason to live\b/, /\bdon'?t want to (be here|live)\b/,
+]
+const STRAIN = [/\bhopeless/, /\bworthless/, /\bburn(ed|t)? ?out\b/, /\bcan'?t cope\b/, /\bexhausted\b/, /\bfalling apart\b/, /\bpanic/, /\boverwhelm/]
+const HEAVY = new Set(['anxious', 'discouraged', 'flat', 'frustrated'])
+
+export type Wellbeing = { level: 'ok' | 'strain' | 'crisis'; reason: string }
+
+export function scanCrisis(text: string): boolean {
+  const t = text.toLowerCase()
+  return CRISIS.some((r) => r.test(t))
+}
+
+export function assessWellbeing(entries: Entry[]): Wellbeing {
+  const week = recent(entries, 7)
+  if (recent(entries, 3).some((e) => scanCrisis(e.text + ' ' + (e.signal ?? '')))) {
+    return {
+      level: 'crisis',
+      reason:
+        'Something you wrote suggests you may be in real pain. Goals can wait. If you are thinking about harming yourself, please contact a crisis line or emergency services now, or talk to someone you trust.',
+    }
+  }
+  const strainWords = week.filter((e) => STRAIN.some((r) => r.test(e.text.toLowerCase()))).length
+  const low = week.filter((e) => e.energy <= 2).length
+  const heavy = week.filter((e) => HEAVY.has(e.emotion)).length
+  if (strainWords >= 2 || (week.length >= 3 && low >= 3 && heavy / week.length >= 0.6)) {
+    return {
+      level: 'strain',
+      reason:
+        'Your recent entries show sustained low energy and heavy emotion. Productive tension feels like pull; this reads more like strain. Lowering intensity, shrinking actions, or resting for a few days is a correction too — not a retreat.',
+    }
+  }
+  return { level: 'ok', reason: '' }
+}
+
+/* ------------------------------------------------------------------ */
+/* Action sizing                                                       */
+/* ------------------------------------------------------------------ */
+
+/** Share of recently reported actions that were missed. */
+export function missRate(al: Alignment[], n = 6): number {
+  const r = al.filter((a) => a.result).slice(-n)
+  if (r.length < 3) return 0
+  return r.filter((a) => a.result === 'missed').length / r.length
+}
+
+/** Mechanical shrink of an action: suggest the first, smallest slice. */
+export function shrink(action: string): string {
+  const a = action.trim().replace(/\.$/, '')
+  if (!a) return ''
+  return `Just the first 5 minutes of: ${a.charAt(0).toLowerCase() + a.slice(1)}`
 }

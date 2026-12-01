@@ -313,7 +313,7 @@ input[type='date'].input { min-height: 46px; }
 /* Nav -------------------------------------------------------------- */
 .nav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
   background: rgba(11, 12, 14, 0.88); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--line);
@@ -331,3 +331,27 @@ input[type='date'].input { min-height: 46px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Coach ------------------------------------------------------------ */
+.coach-page { padding-bottom: 0; }
+.thread { display: flex; flex-direction: column; gap: 12px; }
+.bubble { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 14px; font-size: 15px; line-height: 1.55; }
+.bubble-assistant { background: var(--surface); border: 1px solid var(--line); }
+.bubble-assistant p { font-family: var(--serif); font-size: 17px; line-height: 1.5; }
+.bubble-user { align-self: flex-end; max-width: 85%; background: var(--surface-2); border: 1px solid var(--line-2); color: var(--text); }
+.composer {
+  position: sticky; bottom: calc(68px + env(safe-area-inset-bottom)); display: flex; gap: 8px; align-items: flex-end;
+  padding: 12px 0; background: linear-gradient(180deg, transparent, var(--bg) 25%);
+}
+.composer .input { min-height: 46px; max-height: 140px; }
+.composer .btn-small { align-self: flex-end; padding: 12px 14px; }
+.thinking { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.45; } }
+.coach-snippet { display: flex; flex-direction: column; gap: 8px; }
+.coach-snippet p { font-family: var(--serif); font-size: 16.5px; line-height: 1.5; }
+
+.support { padding: 14px; border-radius: 12px; border: 1px solid #5a3a2c; background: #1a1311; display: flex; flex-direction: column; gap: 8px; }
+.support a, .card a { color: var(--accent); }
+.summary-preview { margin: 0; white-space: pre-wrap; font-family: var(--mono); font-size: 12px; color: var(--muted); background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+input[type='time'].input { min-height: 46px; }
+strong.accent { font-weight: 600; }

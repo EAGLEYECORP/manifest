@@ -11,7 +11,7 @@ import {
   uid,
   useStore,
 } from '../lib/store'
-import { suggestAction } from '../lib/coach'
+import { missRate, shrink, suggestAction } from '../lib/coach'
 import { go } from '../lib/router'
 import { Btn, Chips, Field, Header, Slider, Steps, TensionBar } from '../lib/ui'
 
@@ -37,6 +37,7 @@ export default function Align({ goal }: { goal: Goal }) {
   const [identity, setIdentity] = useState(
     today?.identity ?? identities[Math.floor(Math.random() * Math.max(1, identities.length))]?.text ?? goal.identity,
   )
+  const [confidence, setConfidence] = useState(today?.confidence ?? 8)
   const [held, setHeld] = useState(0)
   const [holding, setHolding] = useState(false)
 
@@ -53,6 +54,9 @@ export default function Align({ goal }: { goal: Goal }) {
   const name = steps[step]
   const delta = proximity - lastProx
   const suggestion = suggestAction(goal)
+  const misses = missRate(al) + (result === 'missed' ? 0.2 : 0)
+  const needsShrink = confidence < 7 || misses >= 0.5
+  const msPct = goal.milestones.length >= 2 ? Math.round((goal.milestones.filter((m) => m.done).length / goal.milestones.length) * 100) : null
 
   function finish() {
     saveAlignment(
@@ -66,6 +70,7 @@ export default function Align({ goal }: { goal: Goal }) {
         action: action.trim(),
         identity: identity.trim() || undefined,
         visualized: held >= HOLD || held >= 10,
+        confidence,
         result: today?.result,
       },
       needsResult && result && prev ? { id: prev.id, result } : undefined,
@@ -188,6 +193,12 @@ export default function Align({ goal }: { goal: Goal }) {
             {Math.abs(delta) >= 15 && (
               <p className="muted note">That is a large move. Make sure it traces to something observable.</p>
             )}
+            {msPct !== null && Math.abs(proximity - msPct) >= 35 && (
+              <p className="muted note">
+                Calibration check: {msPct}% of milestones are complete. A reading of {proximity} is{' '}
+                {proximity > msPct ? 'well ahead of' : 'well behind'} that evidence.
+              </p>
+            )}
           </>
         )}
 
@@ -201,6 +212,36 @@ export default function Align({ goal }: { goal: Goal }) {
               <button className="link" onClick={() => setAction(suggestion)}>
                 Use: {suggestion}
               </button>
+            )}
+            <Slider
+              label="How certain are you that this will happen?"
+              min={1}
+              max={10}
+              value={confidence}
+              onChange={setConfidence}
+              left="Unlikely"
+              right="Certain"
+              format={(v) => `${v}/10`}
+            />
+            {needsShrink && action.trim() && (
+              <div className="note">
+                <p>
+                  <strong className="accent">Sizing guard.</strong>{' '}
+                  {confidence < 7
+                    ? 'Below 7/10 usually means the action is too big or badly timed.'
+                    : 'Recent corrections have been missed — that is a sizing signal.'}{' '}
+                  Shrink it until it would survive your worst day.
+                </p>
+                <button
+                  className="link"
+                  onClick={() => {
+                    setAction(shrink(action))
+                    setConfidence(9)
+                  }}
+                >
+                  Shrink: {shrink(action)}
+                </button>
+              </div>
             )}
             {goal.ifThens.length > 0 && (
               <div className="ifthens">

@@ -64,6 +64,8 @@ export interface Alignment {
   result?: ActionResult
   identity?: string
   visualized: boolean
+  /** 1–10: how certain the user was they would execute the action. */
+  confidence?: number
 }
 
 export type EntryKind = 'progress' | 'obstacle' | 'resistance' | 'insight'
@@ -110,6 +112,15 @@ export interface Review {
   proximityEnd: number
 }
 
+export interface CoachMessage {
+  id: string
+  goalId: string
+  at: string
+  role: 'user' | 'assistant'
+  mode: 'readout' | 'chat' | 'review'
+  text: string
+}
+
 export interface State {
   version: 1
   goals: Goal[]
@@ -118,6 +129,23 @@ export interface State {
   entries: Entry[]
   identities: IdentityStatement[]
   reviews: Review[]
+  coach: CoachMessage[]
+  /** Ids of deleted records, so sync does not resurrect them. */
+  deleted: string[]
+  /** Last local modification time (ISO). */
+  savedAt: string
+}
+
+/* Device-local settings: never synced, never exported. */
+export interface Settings {
+  reminderTime?: string // HH:MM
+  notifications?: boolean
+  apiKey?: string
+  accessCode?: string
+  syncPassphrase?: string
+  lastSync?: string
+  partnerName?: string
+  partnerContact?: string
 }
 
 /* ------------------------------------------------------------------ */
@@ -133,6 +161,9 @@ const empty = (): State => ({
   entries: [],
   identities: [],
   reviews: [],
+  coach: [],
+  deleted: [],
+  savedAt: new Date(0).toISOString(),
 })
 
 function load(): State {
@@ -157,10 +188,61 @@ function persist() {
   }
 }
 
-export function setState(fn: (s: State) => State) {
+export function setState(fn: (s: State) => State, opts: { touch?: boolean } = {}) {
   state = fn(state)
+  if (opts.touch !== false) state = { ...state, savedAt: new Date().toISOString() }
   persist()
   listeners.forEach((l) => l())
+}
+
+/** Replace the whole state without bumping savedAt (used by sync). */
+export function replaceState(next: State) {
+  setState(() => ({ ...empty(), ...next, version: 1 }), { touch: false })
+}
+
+/* ---------------- Settings ---------------- */
+
+const SKEY = 'manifest.settings'
+let settings: Settings = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(SKEY) ?? '{}') as Settings
+  } catch {
+    return {}
+  }
+})()
+const settingsListeners = new Set<() => void>()
+
+export function getSettings() {
+  return settings
+}
+
+export function updateSettings(patch: Partial<Settings>) {
+  settings = { ...settings, ...patch }
+  try {
+    localStorage.setItem(SKEY, JSON.stringify(settings))
+  } catch {
+    /* ignore */
+  }
+  settingsListeners.forEach((l) => l())
+}
+
+export function useSettings(): Settings {
+  return useSyncExternalStore(
+    (cb) => {
+      settingsListeners.add(cb)
+      return () => {
+        settingsListeners.delete(cb)
+      }
+    },
+    () => settings,
+  )
+}
+
+export function onChange(cb: () => void) {
+  listeners.add(cb)
+  return () => {
+    listeners.delete(cb)
+  }
 }
 
 export function getState() {
@@ -318,6 +400,8 @@ export function updateGoal(id: string, patch: Partial<Goal>) {
 export function deleteGoal(id: string) {
   setState((s) => ({
     ...s,
+    deleted: [...s.deleted, id, ...s.alignments.filter((a) => a.goalId === id).map((a) => a.id), ...s.entries.filter((e) => e.goalId === id).map((e) => e.id), ...s.identities.filter((i) => i.goalId === id).map((i) => i.id)],
+    coach: s.coach.filter((c) => c.goalId !== id),
     goals: s.goals.filter((g) => g.id !== id),
     alignments: s.alignments.filter((a) => a.goalId !== id),
     entries: s.entries.filter((e) => e.goalId !== id),
@@ -371,7 +455,7 @@ export function addEntry(e: Entry) {
 }
 
 export function deleteEntry(id: string) {
-  setState((s) => ({ ...s, entries: s.entries.filter((e) => e.id !== id) }))
+  setState((s) => ({ ...s, deleted: [...s.deleted, id], entries: s.entries.filter((e) => e.id !== id) }))
 }
 
 export function addIdentity(i: IdentityStatement) {
@@ -379,7 +463,7 @@ export function addIdentity(i: IdentityStatement) {
 }
 
 export function deleteIdentity(id: string) {
-  setState((s) => ({ ...s, identities: s.identities.filter((i) => i.id !== id) }))
+  setState((s) => ({ ...s, deleted: [...s.deleted, id], identities: s.identities.filter((i) => i.id !== id) }))
 }
 
 export function addEvidence(identityId: string, text: string) {
@@ -400,4 +484,12 @@ export function markSurfaced(identityId: string) {
 
 export function addReview(r: Review) {
   setState((s) => ({ ...s, reviews: [...s.reviews, r] }))
+}
+
+export function addCoachMessage(m: CoachMessage) {
+  setState((s) => ({ ...s, coach: [...s.coach, m] }))
+}
+
+export function clearCoach(goalId: string) {
+  setState((s) => ({ ...s, deleted: [...s.deleted, ...s.coach.filter((c) => c.goalId === goalId).map((c) => c.id)], coach: s.coach.filter((c) => c.goalId !== goalId) }))
 }

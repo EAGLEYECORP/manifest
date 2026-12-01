@@ -1,5 +1,8 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { type CoachAvailability, CoachError, coachAvailability } from '../lib/ai'
+import { Prose, runCoach } from './Coach'
 import {
+  dayKey,
   type Goal,
   alignmentsFor,
   consistency,
@@ -67,6 +70,16 @@ function Dashboard({ goal }: { goal: Goal }) {
         <span className="mono field-hint">{new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
       </div>
 
+      {obs[0]?.id === 'wellbeing' && (
+        <div className="support">
+          <p className="obs-title">{obs[0].title}</p>
+          <p className="small">{obs[0].body}</p>
+          <button className="link" onClick={() => go('support?id=' + goal.id)}>
+            {obs[0].action?.label} →
+          </button>
+        </div>
+      )}
+
       <section className={'hero intensity-' + goal.intensity} onClick={() => go('goal?id=' + goal.id)}>
         <span className="eyebrow">Primary target</span>
         <h1 className="serif hero-title">{goal.title}</h1>
@@ -95,16 +108,18 @@ function Dashboard({ goal }: { goal: Goal }) {
         </Card>
       )}
 
+      <CoachCard goal={goal} />
+
       {reviewFresh && (
         <Card label="This week’s adjustment">
           <p className="serif">{lastReview.adjust}</p>
         </Card>
       )}
 
-      {obs.length > 0 && (
+      {obs.some((o) => o.id !== 'wellbeing') && (
         <div className="observations">
           <span className="eyebrow">Signal readout</span>
-          {obs.slice(0, 3).map((o) => (
+          {obs.filter((o) => o.id !== 'wellbeing').slice(0, 3).map((o) => (
             <div key={o.id} className={'obs obs-' + o.severity}>
               <p className="obs-title">{o.title}</p>
               <p className="small muted">{o.body}</p>
@@ -187,5 +202,51 @@ function Dashboard({ goal }: { goal: Goal }) {
         )}
       </Card>
     </div>
+  )
+}
+
+function CoachCard({ goal }: { goal: Goal }) {
+  const latest = useStore((s) =>
+    [...s.coach].reverse().find((c) => c.goalId === goal.id && c.role === 'assistant' && c.mode === 'readout' && c.at.slice(0, 10) === dayKey()),
+  )
+  const [avail, setAvail] = useState<CoachAvailability | null>(null)
+  const [live, setLive] = useState<string | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    void coachAvailability().then(setAvail)
+  }, [])
+  if (avail === null || avail === 'none') return null
+  const text = live ?? latest?.text
+  return (
+    <Card label="Coach · today" right={<button className="link" onClick={() => go('coach')}>Open →</button>}>
+      {text ? (
+        <div className="coach-snippet">
+          <Prose text={text} />
+        </div>
+      ) : live === '' ? (
+        <p className="muted thinking">Reading the loop…</p>
+      ) : (
+        <>
+          <p className="muted small">The coach reads your full history and names the one pattern that matters today.</p>
+          <Btn
+            small
+            onClick={async () => {
+              setErr('')
+              setLive('')
+              try {
+                await runCoach(goal, 'readout', undefined, (t) => setLive(t))
+              } catch (e) {
+                setErr(e instanceof CoachError ? e.message : 'Coach unavailable.')
+              } finally {
+                setLive(null)
+              }
+            }}
+          >
+            Get today’s readout
+          </Btn>
+        </>
+      )}
+      {err && <p className="field-hint">{err}</p>}
+    </Card>
   )
 }
