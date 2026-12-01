@@ -29,6 +29,12 @@ Requires Node 22.18+ (the server loads the shared prompt module with Node's buil
 The front-end alone can be hosted on any static host (`dist/`). In that mode the coach uses an Anthropic
 API key the user pastes into Settings (stored only on that device) and sync is unavailable.
 
+## Deploy to GitHub Pages
+
+`.github/workflows/pages.yml` builds and publishes the front-end on every push.
+One-time setup: repo **Settings → Pages → Source: GitHub Actions**. On GitHub Pages the coach runs
+with a key pasted into Settings and sync is unavailable (no server).
+
 ## What's inside
 
 - **Goal installation** — target, sensory vision, why + cost of staying, identity, self-image rewrites,
